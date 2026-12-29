@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isEmailVerified() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidMonthString(val) {
+      return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function isValidNetworkType(val) {
+      return val is string && (val == 'mobile' || val == 'wifi');
+    }
+
+    function isValidCategory(val) {
+      return val is string && val in ['streaming', 'social', 'work', 'downloads', 'gaming', 'browsing', 'hotspot', 'other'];
+    }
+
+    function isValidAlertLevel(val) {
+      return val is string && val in ['warning', 'critical', 'exceeded'];
+    }
+
+    function isValidAlertStatus(val) {
+      return val is string && val in ['active', 'acknowledged'];
+    }
+
+    // Master Gate: Parent user profile must exist and belong to the caller
+    function hasParentProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 100 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNetworkPlanConfig(data, userId, settingId) {
+      return data.keys().hasAll([
+          'ownerId', 'networkType', 'planName', 'monthlyLimitGb', 'resetDay',
+          'warningThresholdPct', 'criticalThresholdPct', 'alertsEnabled',
+          'dailyCapReminderGb', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'networkType', 'planName', 'monthlyLimitGb', 'resetDay',
+          'warningThresholdPct', 'criticalThresholdPct', 'alertsEnabled',
+          'dailyCapReminderGb', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidNetworkType(data.networkType) &&
+        data.networkType == settingId &&
+        data.planName is string &&
+        data.planName.size() >= 1 &&
+        data.planName.size() <= 80 &&
+        (data.monthlyLimitGb is int || data.monthlyLimitGb is float) &&
+        data.monthlyLimitGb > 0 &&
+        data.monthlyLimitGb <= 100000 &&
+        data.resetDay is int &&
+        data.resetDay >= 1 &&
+        data.resetDay <= 28 &&
+        data.warningThresholdPct is int &&
+        data.warningThresholdPct >= 10 &&
+        data.warningThresholdPct <= 98 &&
+        data.criticalThresholdPct is int &&
+        data.criticalThresholdPct >= 15 &&
+        data.criticalThresholdPct <= 99 &&
+        data.criticalThresholdPct > data.warningThresholdPct &&
+        data.alertsEnabled is bool &&
+        (data.dailyCapReminderGb is int || data.dailyCapReminderGb is float) &&
+        data.dailyCapReminderGb >= 0 &&
+        data.dailyCapReminderGb <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUsageEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'networkType', 'amountMb', 'category', 'date',
+          'billingMonth', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'networkType', 'amountMb', 'category', 'date',
+          'billingMonth', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidNetworkType(data.networkType) &&
+        (data.amountMb is int || data.amountMb is float) &&
+        data.amountMb > 0 &&
+        data.amountMb <= 10485760 &&
+        isValidCategory(data.category) &&
+        isValidDateString(data.date) &&
+        isValidMonthString(data.billingMonth) &&
+        data.note is string &&
+        data.note.size() <= 140 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUsageAlert(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'networkType', 'billingMonth', 'level', 'thresholdPct',
+          'usedGb', 'limitGb', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'networkType', 'billingMonth', 'level', 'thresholdPct',
+          'usedGb', 'limitGb', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidNetworkType(data.networkType) &&
+        isValidMonthString(data.billingMonth) &&
+        isValidAlertLevel(data.level) &&
+        data.thresholdPct is int &&
+        data.thresholdPct >= 10 &&
+        data.thresholdPct <= 100 &&
+        (data.usedGb is int || data.usedGb is float) &&
+        data.usedGb >= 0 &&
+        data.usedGb <= 1000000 &&
+        (data.limitGb is int || data.limitGb is float) &&
+        data.limitGb > 0 &&
+        data.limitGb <= 100000 &&
+        data.message is string &&
+        data.message.size() >= 1 &&
+        data.message.size() <= 200 &&
+        isValidAlertStatus(data.status) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profile (PII isolated strictly to owner, no list)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Update display profile fields
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // 2. Network Plan Settings ('mobile' and 'wifi' separated)
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidNetworkType(settingId);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidNetworkType(settingId) &&
+          isValidNetworkPlanConfig(incoming(), userId, settingId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasParentProfile(userId);
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidNetworkType(settingId) &&
+          isValidNetworkPlanConfig(incoming(), userId, settingId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().networkType == existing().networkType &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          hasParentProfile(userId) && (
+            // Action: Update plan limits and alert thresholds
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'planName', 'monthlyLimitGb', 'resetDay',
+              'warningThresholdPct', 'criticalThresholdPct',
+              'alertsEnabled', 'dailyCapReminderGb', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidNetworkType(settingId) &&
+          hasParentProfile(userId);
+      }
+
+      // 3. Usage Entries (Mobile and Wi-Fi logs)
+      match /usageEntries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(entryId) &&
+          isValidUsageEntry(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasParentProfile(userId);
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(entryId) &&
+          isValidUsageEntry(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          hasParentProfile(userId) && (
+            // Action: Edit usage log details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'networkType', 'amountMb', 'category', 'date', 'billingMonth', 'note', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(entryId) &&
+          hasParentProfile(userId);
+      }
+
+      // 4. Monthly Limit Alerts (Terminal state locking on 'acknowledged')
+      match /alerts/{alertId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(alertId);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(alertId) &&
+          isValidUsageAlert(incoming(), userId) &&
+          incoming().status == 'active' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasParentProfile(userId);
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(alertId) &&
+          isValidUsageAlert(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().networkType == existing().networkType &&
+          incoming().billingMonth == existing().billingMonth &&
+          incoming().level == existing().level &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status == 'active' &&
+          hasParentProfile(userId) && (
+            // Action: Acknowledge an active alert (terminal state)
+            (incoming().status == 'acknowledged' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Action: Refresh active alert reading while still active
+            (incoming().status == 'active' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['usedGb', 'limitGb', 'thresholdPct', 'message', 'updatedAt']))
+          );
+
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(alertId) &&
+          hasParentProfile(userId);
+      }
+    }
+  }
+}

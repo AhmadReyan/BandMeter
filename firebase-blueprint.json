@@ -1,0 +1,276 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account record storing display details and timestamps. Strictly private to the owning user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the workspace sidebar.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address (PII, owner-only access).",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "NetworkPlanConfig": {
+      "title": "NetworkPlanConfig",
+      "description": "Monthly data limit, billing reset day, and alert threshold settings configured separately for Mobile or Wi-Fi internet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this configuration.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "networkType": {
+          "type": "string",
+          "enum": ["mobile", "wifi"],
+          "description": "Network channel this monthly plan applies to."
+        },
+        "planName": {
+          "type": "string",
+          "description": "Human-readable name for the carrier or ISP plan.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "monthlyLimitGb": {
+          "type": "number",
+          "description": "Monthly data allowance in gigabytes (must be > 0 and <= 100000)."
+        },
+        "resetDay": {
+          "type": "integer",
+          "description": "Day of the month (1-28) when the billing cycle resets."
+        },
+        "warningThresholdPct": {
+          "type": "integer",
+          "description": "Percentage (10-98) at which a warning alert triggers."
+        },
+        "criticalThresholdPct": {
+          "type": "integer",
+          "description": "Percentage (15-99) at which a critical alert triggers."
+        },
+        "alertsEnabled": {
+          "type": "boolean",
+          "description": "Whether monthly limit alerts are active for this network."
+        },
+        "dailyCapReminderGb": {
+          "type": "number",
+          "description": "Optional daily target cap in GB (0 disables daily target)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the plan was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the plan was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "networkType",
+        "planName",
+        "monthlyLimitGb",
+        "resetDay",
+        "warningThresholdPct",
+        "criticalThresholdPct",
+        "alertsEnabled",
+        "dailyCapReminderGb",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsageEntry": {
+      "title": "UsageEntry",
+      "description": "Individual logged data consumption record for either Mobile or Wi-Fi internet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who logged this entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "networkType": {
+          "type": "string",
+          "enum": ["mobile", "wifi"],
+          "description": "Whether this usage occurred over Mobile or Wi-Fi."
+        },
+        "amountMb": {
+          "type": "number",
+          "description": "Data consumed in megabytes (> 0 and <= 10485760)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["streaming", "social", "work", "downloads", "gaming", "browsing", "hotspot", "other"],
+          "description": "Usage category for breakdown analytics."
+        },
+        "date": {
+          "type": "string",
+          "description": "Calendar date of usage in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "billingMonth": {
+          "type": "string",
+          "description": "Billing month bucket in YYYY-MM format.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional app name or short description.",
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "networkType",
+        "amountMb",
+        "category",
+        "date",
+        "billingMonth",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsageAlert": {
+      "title": "UsageAlert",
+      "description": "Recorded monthly limit alert event triggered when Mobile or Wi-Fi usage crosses a configured threshold.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user receiving this alert.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "networkType": {
+          "type": "string",
+          "enum": ["mobile", "wifi"],
+          "description": "Network channel that triggered the alert."
+        },
+        "billingMonth": {
+          "type": "string",
+          "description": "Billing month in YYYY-MM format.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "level": {
+          "type": "string",
+          "enum": ["warning", "critical", "exceeded"],
+          "description": "Severity level of the threshold breach."
+        },
+        "thresholdPct": {
+          "type": "integer",
+          "description": "Configured percentage threshold that was crossed (10-100)."
+        },
+        "usedGb": {
+          "type": "number",
+          "description": "Recorded gigabytes used when the alert fired."
+        },
+        "limitGb": {
+          "type": "number",
+          "description": "Configured monthly gigabyte limit when the alert fired."
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable summary of the alert.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "acknowledged"],
+          "description": "Alert acknowledgement state (acknowledged is terminal)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the alert was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the alert was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "networkType",
+        "billingMonth",
+        "level",
+        "thresholdPct",
+        "usedGb",
+        "limitGb",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document storing account identity and PII."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/NetworkPlanConfig" },
+      "description": "Separate monthly data limit and alert threshold plans keyed by 'mobile' and 'wifi'."
+    },
+    "/users/{userId}/usageEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/UsageEntry" },
+      "description": "User-owned Mobile and Wi-Fi data consumption entries."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/UsageAlert" },
+      "description": "User-owned triggered monthly limit alerts."
+    }
+  }
+}

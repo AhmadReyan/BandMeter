@@ -1,0 +1,6 @@
+{
+  "name": "BandMeter",
+  "description": "Track mobile internet and Wi-Fi data usage separately with customizable monthly limits, pace projections, and automated threshold alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
